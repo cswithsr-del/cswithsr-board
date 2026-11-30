@@ -201,6 +201,12 @@ function plan(G, num) {
   const box = (n, x0, x1) => [n.l[0], x0, n.l[2], x1, n.l[4]];
   const partShown = new Set(blocks.filter(b => b.kind === 'pstem').map(b => b.id.split('.')[1]));
   const firstSub = {};
+  // line every question up on the same columns: when the outer levels are not shown, move the text left
+  // so the first line starts where a question's text starts (number column, then text), right edge unchanged
+  const depth = b => b.kind === 'qstem' ? 0 : b.id.split('.').length - 1;
+  const minD = Math.min(...blocks.map(depth)), anyRoman = parts.some(p => subsOf(p).length > 1);
+  const shift = minD === 1 ? (multiP ? 0 : 1) : minD === 2 ? (multiP ? 0 : anyRoman ? 1 : 2) : 0;
+  const X0 = 0.07 + shift * 0.0387; blocks.x0 = X0;
   blocks.forEach((b, i) => {
     const [q, p, s] = b.id.split('.'), n = b.node;
     const chain = [q, p && `${q}.${p}`, s && b.id].filter(Boolean);
@@ -215,7 +221,7 @@ function plan(G, num) {
       if (multiP && !partShown.has(p) && !firstSub[p]) b.labels.push({ box: box(n, 0.1205, 0.15), text: letter });
       firstSub[p] = true;
     }
-    if (i === 0 && p) b.labels.push({ box: box(n, 0.0823, 0.118), text: String(num) });
+    if (i === 0 && p) b.labels.push({ box: box(n, X0 + 0.0123, X0 + 0.048), text: String(num) });
     if (b.kind === 'leaf') b.disp = String(num) + (multiP ? letter : '') + roman;
   });
   return blocks;
@@ -315,11 +321,11 @@ export async function buildPdfs(meta, picks, progress) {
   let done = 0; const total = Gs.length * 2;
   for (let gi = 0; gi < Gs.length; gi++) {
     const G = Gs[gi], P = plan(G, gi + 1), cs = [], stem = [];
-    for (const b of P) b.node.r.forEach((r, k) => { cs.push(crop(G.code, r, 0.07, 0.95, b.masks, b.labels)); stem.push(b.kind !== 'leaf' && k === b.node.r.length - 1); });
+    for (const b of P) b.node.r.forEach((r, k) => { cs.push(crop(G.code, r, P.x0, 0.95, b.masks, b.labels)); stem.push(b.kind !== 'leaf' && k === b.node.r.length - 1); });
     for (let i = 0; i < cs.length; i++) cs[i] = await cs[i];
     // a stem always stays on the same page as the start of the part under it
     const hpt = c => c.height * CW / c.width;
-    const keep = i => { if (!stem[i]) return 0; let j = i + 1, a = 0; while (j < cs.length && stem[j]) a += hpt(cs[j++]); return a + (j < cs.length ? Math.min(300, hpt(cs[j])) : 0); };
+    const keep = i => { if (!stem[i]) return 0; let j = i + 1, a = 0; while (j < cs.length && stem[j]) a += hpt(cs[j++]); return a + (j < cs.length ? Math.min(A4H - 140, hpt(cs[j])) : 0); };
     for (let i = 0; i < cs.length; i++) await W.image(cs[i], keep(i) + (i === cs.length - 1 && !test ? 16 : 0));
     if (!test) await W.text('Source: ' + paperRef(G.code) + ' · ' + G.leaves.map(L => partRef(L.id)).join(', '), 8, [120, 112, 160], false, 2);
     W.rule(); progress && progress(++done, total);
