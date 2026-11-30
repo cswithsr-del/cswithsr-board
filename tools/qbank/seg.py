@@ -18,7 +18,9 @@ def spans(page):
                 t = s['text']
                 if not t.strip(): continue
                 r = fitz.Rect(s['bbox']) * M
-                out.append(dict(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1, t=t.strip(),
+                lead = len(t) - len(t.lstrip())  # the box includes leading spaces: start at the first letter
+                x0 = r.x0 + (fitz.get_text_length(t[:lead], fontname='helv', fontsize=s['size']) if lead and page.rotation == 0 else 0)
+                out.append(dict(x0=x0, y0=r.y0, x1=r.x1, y1=r.y1, t=t.strip(),
                                 bold=('Bold' in s['font'] or s['flags'] & 16 > 0), size=s['size'], font=s['font']))
     return out
 
@@ -26,6 +28,7 @@ def spans(page):
 def graphics(page):
     M = page.rotation_matrix; out = []
     for d in page.get_drawings():
+        if (d.get('fill_opacity') or 1) < 0.5 or (d.get('stroke_opacity') or 1) < 0.5: continue  # faint watermark paths
         r = d['rect'] * M
         if r.width > 0.3 or r.height > 0.3: out.append(r)
     for im in page.get_image_info():
@@ -38,8 +41,14 @@ def clean_code(fn):
 
 
 # ---------------------------------------------------------------- question papers
-def body_bounds(sp, H):
+def body_bounds(sp, H, gr=(), W=595):
     top = 48
+    # page furniture at the top: page number, barcode, its digits, corner marks
+    for s in sp:
+        if s['y0'] < 80 and (re.fullmatch(r'\d{1,2}', s['t']) and abs((s['x0'] + s['x1']) / 2 - W / 2) < 40 or not s['t'].isprintable() or 'AllAndNone2' in s['font'] or re.fullmatch(r'\*\s*\d{10,}\s*\*', s['t'])):
+            top = max(top, s['y1'] + 2)
+    for g in gr:
+        if g.y1 < 60: top = max(top, g.y1 + 2)
     foot = [s['y0'] for s in sp if s['y0'] > H - 70 and (s['size'] < 9 or s['t'].startswith('[Turn over') or 'UCLES' in s['t'])]
     bot = min(foot) - 3 if foot else H - 50
     for s in sp:  # last page: copyright notice
@@ -57,7 +66,7 @@ def qp(fn):
     for i, p in enumerate(d):
         W, H = p.rect.width, p.rect.height
         sp = spans(p); gr = graphics(p)
-        top, bot = body_bounds(sp, H)
+        top, bot = body_bounds(sp, H, gr, W)
         sp = [s for s in sp if s['t'].isprintable() and 'AllAndNone2' not in s['font'] and not NOTE.search(s['t'])]
         body = [s for s in sp if top < s['y0'] < bot]
         txt = ' '.join(s['t'] for s in body)
@@ -70,19 +79,22 @@ def qp(fn):
         if pg['blank']: continue
         for s in pg['sp']:
             t = s['t']
-            w = lambda lab, s=s: dict(s, x1=s['x0'] + 6.1 * len(lab) + 1)
+            fn = 'hebo' if s['bold'] else 'helv'
+            tl = lambda txt, s=s, fn=fn: fitz.get_text_length(txt, fontname=fn, fontsize=s['size'])
+            w = lambda lab, s=s: dict(s, x1=s['x0'] + tl(lab) + 0.5)
+            at = lambda i, lab, s=s: dict(s, x0=s['x0'] + tl(t[:i]), x1=s['x0'] + tl(t[:i]) + tl(lab) + 0.5)
             mq = re.match(r'(\d{1,2})(?=\s|$)', t)
             if 44 <= s['x0'] <= 56 and mq:
                 marks.append(dict(kind='q', v=int(mq.group(1)), pg=pi, y=s['y0'], box=w(mq.group(1))))
-                rest = t[mq.end():].lstrip(); m = re.match(r'\(([a-z])\)(?=\s|$)', rest)
-                if m: marks.append(dict(kind='p', v=m.group(1), pg=pi, y=s['y0'] + 0.01, box=dict(s, x0=s['x0'] + 22, x1=s['x0'] + 22 + 6.1 * len(m.group(0)))))
+                i0 = len(t) - len(t[mq.end():].lstrip()); rest = t[i0:]; m = re.match(r'\(([a-z])\)(?=\s|$)', rest)
+                if m: marks.append(dict(kind='p', v=m.group(1), pg=pi, y=s['y0'] + 0.01, box=at(i0, m.group(0))))
                 continue
             m = re.match(r'\(([a-z])\)(?=\s|$)', t)
             if m and 64 <= s['x0'] <= 86:
                 marks.append(dict(kind='p', v=m.group(1), pg=pi, y=s['y0'], box=w(m.group(0))))
-                rest = t[m.end():].lstrip()
+                i0 = len(t) - len(t[m.end():].lstrip()); rest = t[i0:]
                 m2 = re.match(r'\((' + rom + r')\)(?=\s|$)', rest)
-                if m2: marks.append(dict(kind='s', v=m2.group(1), pg=pi, y=s['y0'] + 0.01, box=dict(s, x0=s['x0'] + 22, x1=s['x0'] + 22 + 6.1 * len(m2.group(0)))))
+                if m2: marks.append(dict(kind='s', v=m2.group(1), pg=pi, y=s['y0'] + 0.01, box=at(i0, m2.group(0))))
                 continue
             m = re.match(r'\((' + rom + r')\)(?=\s|$)', t)
             if m and 86 <= s['x0'] <= 112:

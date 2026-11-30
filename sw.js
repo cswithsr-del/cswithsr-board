@@ -1,5 +1,5 @@
 // Offline cache: every file of the app is stored on the tablet. Bump VERSION when the app changes.
-const VERSION = 'cswithsr-board-v50';
+const VERSION = 'cswithsr-board-v51';
 const FILES = [
   './',
   "app.css",
@@ -25,6 +25,9 @@ const FILES = [
   "js/fixvid.js",
   "js/store.js",
   "js/syllabus.js",
+  "js/qbank.js",
+  "js/qbui.js",
+  "qbank/index.json",
   "manifest.webmanifest",
   "vendor/jspdf.umd.min.js",
   "vendor/pdf.min.js",

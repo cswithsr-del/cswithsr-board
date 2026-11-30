@@ -144,6 +144,7 @@ async function openTopic(t) {
   if (!history.state || history.state.v !== 'board') history.pushState({ v: 'board' }, '');
   await closeSplit(); codeCtx = null; $('#backCode').hidden = true; setMode('board');
   codeB.hidden = !hasCode(t); codeB.classList.remove('on');
+  qbB.hidden = !(t.chapter && t.orig && !t.codeLab);
   topic = t; cfg.last = t.id; saveCfg();
   // second O Level batch: offer to start from the other batch's pages
   const sib = sibling(t.level);
@@ -335,6 +336,7 @@ async function playRec(r) {
 }
 $('#search').addEventListener('input', () => { libView = 'topics'; renderLib(); });
 $('#quick').onclick = () => openTopic(QUICK);
+$('#qbBtn').onclick = () => openQuestions();
 $('#editBtn').onclick = () => { libEdit = !libEdit; libView = 'topics'; renderLib(); };
 $('#trashBtn').onclick = () => { libView = libView === 'trash' ? 'topics' : 'trash'; renderLib(); };
 // drag a ⠿ handle to reorder items inside their list (grid = chapters laid out in columns)
@@ -460,6 +462,7 @@ const IC = {
   clear: '<path d="M4 7h16M9.5 7V4h5v3"/><path d="M6 7l1 13h10l1-13"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  qb: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M10 11a2.2 2.2 0 114 1.2c-.8.5-1.5 1-1.5 2"/><path d="M12.5 17.2v.3"/>',
   hide: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.6 9.6 0 0112 6c6 0 10 6 10 6a16 16 0 01-3.3 3.8M6.6 7.6C3.9 9.4 2 12 2 12s4 6 10 6a9 9 0 004.5-1.2"/>'
 };
 const svg = k => '<svg viewBox="0 0 24 24">' + IC[k] + '</svg>';
@@ -494,6 +497,7 @@ hr(R);
 const addBtn = btn(R, svg('page'), 'Pages', () => openPop(addBtn));
 btn(R, svg('grid'), 'Page overview', openOverview);
 btn(R, svg('pdf'), 'Insert a PDF or picture', () => $('#file').click());
+const qbB = btn(R, svg('qb'), 'Past paper questions for this subtopic', () => quickQuestions()); qbB.hidden = true;
 const splitB = btn(R, svg('split'), 'Second window side by side', () => toggleSplit());
 hr(R);
 btn(R, svg('full'), 'Full screen', () => { const d = document; (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('Full screen is not available here.')); });
@@ -524,6 +528,17 @@ async function insertFile(f) {
   q('#pdPages').onclick = () => { w.remove(); target.importPdf(f); };
   q('#pdPic').onclick = async () => { const pn = n > 1 ? +q('#pdN').value || 1 : 1; w.remove(); toast('Placing the page…'); target.insertImage(await target.pdfPageImage(f, pn)); };
 }
+/* ---------- past paper questions ---------- */
+// add a PDF as pages after the last page of the board in front
+async function addPdfPages(file) {
+  if (A.pageCount() > 1 || (A.currentPage() && A.currentPage().k === 'pdf')) A.goPage(A.pageCount() - 1);
+  return A.importPdf(file);
+}
+const qbCtx = () => ({ toast, level: cfg.level,
+  openOnBoard: async f => { if (!$('#lib').hidden) { await openTopic(QUICK); toast('Opened on the Quick board'); } await addPdfPages(f); },
+  addToBoard: f => addPdfPages(f) });
+async function openQuestions() { (await import('./qbui.js')).open(qbCtx()); }
+async function quickQuestions() { if (!topic || !topic.orig) return; (await import('./qbui.js')).quick(qbCtx(), topic); }
 async function openDrive() {
   (await import('./drivebrowse.js')).open({ toast, openFile: async f => {
     if (!$('#lib').hidden) { await openTopic(QUICK); toast('Opened on the Quick board'); }

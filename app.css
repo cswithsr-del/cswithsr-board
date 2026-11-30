@@ -327,3 +327,52 @@ body.libopen #app,body.libopen #cam,body.libopen #show{visibility:hidden}
 /* today's strip on a page that also has older writing */
 .thumb .band{position:absolute;left:0;right:0;border-top:2px dashed #7CF29A;border-bottom:2px dashed #7CF29A;pointer-events:none;display:none}
 .thumb.part .band{display:block;box-shadow:0 0 0 999px rgba(7,3,33,.62)}
+
+/* past paper questions */
+#qb{position:fixed;inset:0;z-index:12;overflow:auto;background:radial-gradient(120% 90% at 50% 40%,#0d0838 0%,var(--navy) 55%,var(--deep) 100%);padding:calc(env(safe-area-inset-top,0px) + 22px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 40px) max(16px,env(safe-area-inset-left,0px));-webkit-user-select:none;user-select:none}
+#qb[hidden]{display:none}
+.qbgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.qbgrid{grid-template-columns:1fr}}
+.qbcol{display:grid;gap:16px}
+.qbcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px;align-content:start}
+.qbcard h3{margin:0;font-size:16px}
+.qbcard .help,#qb .help{font-size:13px;color:var(--muted);line-height:1.55;margin:0}
+.qbl{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+#qb input:not([type=checkbox]),#qb select,.ckcard select{font:500 15px var(--display);color:var(--ink);background:#0b0726;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg.sm button{padding:6px 12px;font-size:13px}
+.chipsel{display:flex;gap:6px;flex-wrap:wrap}
+.chipsel button{font:700 12px var(--mono);letter-spacing:.5px;padding:7px 11px;border-radius:18px;border:1.5px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.chipsel button.on{border-color:var(--cy);color:var(--cy);background:rgba(92,225,255,.1)}
+.qbtree{display:grid;gap:8px;max-height:60vh;overflow:auto;padding-right:4px}
+.qbpaper{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)}
+.qbpaper:first-child{border-top:0}
+.tog{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);cursor:pointer}
+.tog.strong{font-weight:700;color:var(--cy)}
+.tog em{margin-left:auto;font:700 11px var(--mono);color:var(--muted);font-style:normal;white-space:nowrap}
+.tog input,.qbch summary input{width:18px;height:18px;accent-color:var(--acc);flex:none}
+.qbch{background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+.qbch summary{cursor:pointer;display:flex;gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.qbch summary b{font:700 14px var(--mono);color:var(--acc)}
+.qbch summary em{margin-left:auto;font:700 11px var(--mono);color:var(--muted);font-style:normal}
+.qbch .tog{padding:5px 0 5px 6px;font-size:13.5px}
+.qbstat{margin:0;font-size:14px;color:var(--muted);line-height:1.6}
+.qbstat b{color:var(--ink)}
+.big{padding:14px 18px!important;font-size:16px!important;text-align:center!important}
+.warnline{margin:0;font-size:14px;color:#ffcf7a;line-height:1.6}
+.qbres{display:grid;gap:10px;border:1px solid rgba(124,242,154,.45);background:rgba(124,242,154,.07);border-radius:14px;padding:14px}
+.qbres span{color:var(--muted);font-size:13px}
+.qbres .row,#qb .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mini{font:600 12px var(--display);color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer}
+.qbh3{font-size:14px;color:var(--acc);margin:12px 0 8px;font-family:var(--mono);letter-spacing:1px;text-transform:uppercase}
+#qb .recrow{margin:6px 0}
+.cklist{display:grid;gap:14px}
+.ckcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:10px}
+.ckmeta{font-size:13px;color:var(--muted)}
+.ckmeta b{color:var(--ink)}
+.ckmeta .ok{color:#7CF29A}.ckmeta .bad{color:#ff8a84}
+.ckimg{background:#fff;border-radius:10px;overflow:hidden;color:#555;font-size:13px;padding:0;min-height:40px;display:grid;place-items:center}
+.pstat{display:grid;grid-template-columns:150px 90px 1fr;gap:10px;align-items:center;font-size:14px}
+.pstat span{color:var(--muted);font:700 12px var(--mono)}
+.mono{font-family:var(--mono);font-size:11px!important;word-break:break-all}
+body.qbopen #lib{visibility:hidden}

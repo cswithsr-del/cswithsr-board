@@ -33,6 +33,7 @@ GENERIC = set('state describe explain identify complete computer system data pro
 CTX = re.compile(r'\b(this|these|the (table|algorithm|program|pseudocode|flowchart|diagram|circuit|student|company|system|code|file|database|robot|image|teacher|school|shop|website|network|data|statement|expression|function|procedure|module|array|text)|shown|above|below|given)\b', re.I)
 def needs_stem(stem_node, leaf_text):
     if not stem_node or not stem_node['regions']: return False
+    if len(re.findall(r'[A-Za-z]{2,}', leaf_text)) < 9: return True  # a short part ("Serial full-duplex") cannot stand alone
     st = stem_node['text']; h = sum(r['y1'] - r['y0'] for r in stem_node['regions'])
     if h > 0.09: return True  # stem holds a table, figure or code
     sw = {w for w in re.findall(r'[a-z]{5,}', st.lower())} - GENERIC
