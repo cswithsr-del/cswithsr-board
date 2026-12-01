@@ -287,16 +287,18 @@ async function headerImage(o) { // brand band drawn with the app fonts
   }
   return { url: c.toDataURL('image/png'), h: c.height / S };
 }
-// split a tall crop at a white row so no line of text is cut
+// split a crop taller than a page at a clear white band (a gap between lines), never through a line or a figure
 function splitAt(c, want) {
-  const g = c.getContext('2d'), W = c.width, from = Math.max(20, Math.floor(want * 0.6)), to = Math.min(c.height - 1, Math.floor(want));
-  const data = g.getImageData(0, from, W, to - from).data;
+  const g = c.getContext('2d'), W = c.width, from = Math.max(20, Math.floor(want * 0.45)), to = Math.min(c.height - 1, Math.floor(want));
+  const data = g.getImageData(0, from, W, to - from).data, BAND = 10;
+  let run = 0;
   for (let y = to - from - 1; y >= 0; y--) {
     let white = true; const row = y * W * 4;
-    for (let x = 0; x < W; x += 2) { const i = row + x * 4; if (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235) { white = false; break; } }
-    if (white) return from + y;
+    for (let x = 0; x < W; x += 2) { const i = row + x * 4; if (data[i] < 230 || data[i + 1] < 230 || data[i + 2] < 230) { white = false; break; } }
+    run = white ? run + 1 : 0;
+    if (run >= BAND) return from + y + Math.floor(BAND / 2);
   }
-  return to;
+  return -1;
 }
 function sliceCanvas(c, y0, y1) { const o = document.createElement('canvas'); o.width = c.width; o.height = y1 - y0; o.getContext('2d').drawImage(c, 0, y0, c.width, y1 - y0, 0, 0, c.width, y1 - y0); return o; }
 
@@ -305,7 +307,7 @@ class Writer {
   async page() {
     if (!this.doc) this.doc = new this.D({ unit: 'pt', format: 'a4', compress: true }); else this.doc.addPage('a4', 'portrait');
     this.n++; const h = await headerImage({ ...this.o, first: this.n === 1 });
-    this.doc.addImage(h.url, 'PNG', 0, 0, A4W, h.h, undefined, 'FAST'); this.y = h.h + 16;
+    this.doc.addImage(h.url, 'PNG', 0, 0, A4W, h.h, undefined, 'FAST'); this.y = h.h + 16; this.top = this.y;
     if (this.n === 1 && this.o.intro) this.o.intro(this);
   }
   room() { return A4H - 34 - this.y; }
@@ -317,12 +319,14 @@ class Writer {
     const lines = d.splitTextToSize(t, CW); d.text(lines, MX, this.y + size); this.y += lines.length * size * 1.25 + gap;
   }
   async image(c, keepWith = 0) { // canvas of a crop, scaled to the content width
-    const s = CW / c.width; let h = c.height * s;
+    const s = CW / c.width, cap = A4H - 34 - 60; let h = c.height * s;
     if (!this.doc) await this.page();
-    if (h + keepWith > this.room() && h + keepWith <= A4H - 34 - 60) await this.page();
+    const fresh = () => this.y <= this.top + 1;
+    // anything that fits on one page is never cut: it moves to the next page whole
+    if (!fresh() && (h > this.room() || h + keepWith > this.room()) && h + Math.min(keepWith, cap - h) <= cap) await this.page();
     while (h > this.room() + 0.5) {
-      const fit = Math.floor(this.room() / s), cut = splitAt(c, fit);
-      if (cut < 30 && this.n) { await this.page(); continue; }
+      const fit = Math.floor(this.room() / s); let cut = splitAt(c, fit);
+      if (cut < 0) { if (!fresh()) { await this.page(); continue; } cut = fit; }
       this.add(sliceCanvas(c, 0, cut), s); c = sliceCanvas(c, cut, c.height); h = c.height * s; await this.page();
     }
     this.add(c, s);
