@@ -9,6 +9,20 @@ const BASES = [['ol', 'O Level / IGCSE'], ['as', 'AS Level'], ['a2', 'A2 Level']
 const batchesOf = base => LEVELS.filter(l => baseOf(l.id) === base);
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
+// keyword chips: tap once to require a word, again to leave it out, again to clear
+const splitT = t => (t || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+function chips(box, words, get, set) {
+  const kw = splitT(get().kw).map(x => x.toLowerCase()), ex = splitT(get().ex).map(x => x.toLowerCase());
+  box.innerHTML = words.length ? words.map(o => { const st = kw.includes(o.w) ? 'in' : ex.includes(o.w) ? 'out' : ''; return `<button type="button" class="kwchip ${st}" data-w="${esc(o.w)}">${st === 'in' ? '+ ' : st === 'out' ? '− ' : ''}${esc(o.w)}<em>${o.n}</em></button>`; }).join('') : '<span class="help">No keyword ideas for this choice.</span>';
+  box.onclick = e => {
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    const w = b.dataset.w; let k = splitT(get().kw), x = splitT(get().ex);
+    const ink = k.some(v => v.toLowerCase() === w), inx = x.some(v => v.toLowerCase() === w);
+    k = k.filter(v => v.toLowerCase() !== w); x = x.filter(v => v.toLowerCase() !== w);
+    if (!ink && !inx) k.push(w); else if (ink) x.push(w);
+    set(k.join(', '), x.join(', '));
+  };
+}
 export function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
 export async function open(o) {
@@ -82,6 +96,7 @@ async function renderGen(body) {
       <div class="qbcard">
         <label class="qbl">Keywords (optional, separate with commas)<input id="qbKw" placeholder="e.g. two's complement, overflow" value="${esc(state.keywords)}"></label>
         <label class="qbl">Leave out questions with (optional)<input id="qbEx" placeholder="e.g. 2d, file" value="${esc(state.exclude || '')}"></label>
+        <div class="qbl">Keyword ideas <span class="help">(tap: <b>+</b> include, tap again: <b>−</b> leave out)</span></div><div class="kwchips" id="qbChips"></div>
         <p class="help">Tip: <b>1d</b> finds one-dimensional array questions, <b>2d</b> two-dimensional ones. Keywords <b>1d</b> with leave out <b>2d</b> gives only 1D arrays.</p>
         <div class="seg sm">${[[true, 'Match all'], [false, 'Match any']].map(([k, t]) => `<button data-kw="${k}" class="${state.kwAll === k ? 'primary' : 'ghost'}">${t}</button>`).join('')}</div>
         <div class="qbl">Years</div><div class="chipsel" id="qbYears">${years.map(y => `<button data-y="${y}" class="${state.years.has(y) ? 'on' : ''}">${y}</button>`).join('')}</div>
@@ -133,6 +148,10 @@ async function renderGen(body) {
   q('#qbSec').onchange = e => { state.secondary = e.target.checked; stat(); };
   q('#qbKw').oninput = e => { state.keywords = e.target.value; stat(); };
   q('#qbEx').oninput = e => { state.exclude = e.target.value; stat(); };
+  const drawChips = () => chips(q('#qbChips'), qb.suggestWords(B, { ...filters(), keywords: '', exclude: '' }, 24), () => ({ kw: state.keywords, ex: state.exclude }), (k, x) => { state.keywords = k; state.exclude = x; q('#qbKw').value = k; q('#qbEx').value = x; drawChips(); stat(); });
+  drawChips();
+  tree.addEventListener('change', () => drawChips());
+  q('#qbYears').addEventListener('click', () => drawChips()); q('#qbSer').addEventListener('click', () => drawChips());
   q('#qbCount').oninput = e => { state.count = Math.max(1, Math.min(80, +e.target.value || 1)); stat(); };
   q('#qbTitle').oninput = e => { state.title = e.target.value; };
   q('#qbYears').onclick = e => { const y = +e.target.dataset.y; if (!y) return; state.years.has(y) ? state.years.delete(y) : state.years.add(y); e.target.classList.toggle('on'); stat(); };
@@ -310,6 +329,7 @@ export async function quick(o, t) {
       <div class="row">${[3, 5, 8, 10, 15].map(n => `<button data-n="${n}" class="${(o.n || 5) === n ? 'primary' : ''}">${n}</button>`).join('')}<span class="help">questions</span></div>
       <div class="qkkw"><label>Keywords (optional)<input id="qkKw" placeholder="e.g. 1d, bubble sort" value="${esc(o.kw || '')}"></label>
       <label>Leave out (optional)<input id="qkEx" placeholder="e.g. 2d" value="${esc(o.ex || '')}"></label></div>
+      <div class="kwchips" id="qkChips"></div>
       <p class="help" id="qkCnt"></p>
       <label class="tog"><input type="checkbox" id="qkMs" ${o.ms ? 'checked' : ''}> Also add the mark scheme after the questions</label>
       <div class="row"><button class="primary" id="qkGo" ${sub.length ? '' : 'disabled'}>Make and add to this board</button><button id="qkNo">Cancel</button></div>
@@ -319,6 +339,8 @@ export async function quick(o, t) {
     w.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.n = +b.dataset.n; draw(); });
     w.querySelector('#qkMs').onchange = e => { o.ms = e.target.checked; };
     const cnt = () => { const n = sub.length ? qb.filterLeaves(B, { lv: base, topics: sub, type: o.type || 'practice', keywords: o.kw, exclude: o.ex, kwAll: true, secondary: !!(o.kw || '').trim() }).length : 0; w.querySelector('#qkCnt').textContent = (o.kw || o.ex) ? `${n} question${n === 1 ? '' : 's'} match these words` : ''; };
+    const drawChips = () => chips(w.querySelector('#qkChips'), sub.length ? qb.suggestWords(B, { lv: base, topics: sub, type: o.type || 'practice', secondary: true }, 16) : [], () => ({ kw: o.kw, ex: o.ex }), (k, x) => { o.kw = k; o.ex = x; w.querySelector('#qkKw').value = k; w.querySelector('#qkEx').value = x; drawChips(); cnt(); });
+    drawChips();
     w.querySelector('#qkKw').oninput = e => { o.kw = e.target.value; cnt(); };
     w.querySelector('#qkEx').oninput = e => { o.ex = e.target.value; cnt(); };
     cnt();

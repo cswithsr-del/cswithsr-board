@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { LEVELS } from './syllabus.js';
 import { lib as jspdf } from './export.js';
 import * as drive from './drive.js';
+import { IDEAS } from './qbwords.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SES = { m: 'Feb/March', s: 'May/June', w: 'Oct/Nov' };
@@ -159,6 +160,38 @@ export async function resetHistory(batch, type) { await store.del('kv', histKey(
 const terms = t => (t || '').toLowerCase().split(/[,;]+/).map(s => s.trim().replace(/[’']/g, '').replace(/[^a-z0-9\- ]/g, '')).filter(Boolean);
 function hitWord(L, k) { const w = ' ' + L.w + ' '; return k.split(/\s+/).every(p => w.includes(' ' + p)); }
 function wordsMatch(L, kws, all) { if (!kws.length) return true; return all ? kws.every(k => hitWord(L, k)) : kws.some(k => hitWord(L, k)); }
+// keywords worth offering for a choice of sub-topics: words common in these questions but rarer elsewhere
+const SUGGEST_STOP = new Set('computer program programs system systems student students example examples give name names store stored stores value values number numbers user users answer answers question questions method methods identify state describe explain complete write written shows needs need make made each when what which where also more most must only used uses using different reason reasons following other another first second third three four five working space line lines marks mark table tables data company school shop teacher information given correct correctly'.split(' '));
+let allFreq = null;
+export function suggestWords(B, f, n = 18) {
+  const base = filterLeaves(B, { ...f, keywords: '', exclude: '' });
+  if (!base.length) return [];
+  // first the hand-picked ideas for these sub-topics, with how many questions each finds
+  const tps = f.topics && f.topics.length ? f.topics : topicsOf(f.lv).filter(t => !f.papers || !f.papers.length || f.papers.includes(t.paper.id)).map(t => t.name);
+  const seen = new Set(), ideas = [];
+  for (const t of tps) for (const w of IDEAS[t] || []) {
+    const k = terms(w)[0]; if (!k || seen.has(k)) continue; seen.add(k);
+    const c = base.filter(L => hitWord(L, k)).length; if (c) ideas.push({ w: k, n: c });
+  }
+  if (ideas.length >= 4) return ideas.sort((a, b) => b.n - a.n).slice(0, Math.max(n, 24));
+  if (!allFreq || allFreq.lv !== f.lv) {
+    allFreq = { lv: f.lv, n: 0, c: new Map() };
+    for (const L of B.leaves) if (L.lv === f.lv) { allFreq.n++; for (const w of L.w.split(' ')) allFreq.c.set(w, (allFreq.c.get(w) || 0) + 1); }
+  }
+  const c = new Map(); for (const L of base) for (const w of L.w.split(' ')) if (w) c.set(w, (c.get(w) || 0) + 1);
+  const out = [];
+  for (const [w, k] of c) {
+    if (k < 2 || (k > base.length * 0.7 && !['1d', '2d'].includes(w)) || SUGGEST_STOP.has(w) || /^\d+$/.test(w) || w.length < 2) continue;
+    const lift = (k / base.length) / (((allFreq.c.get(w) || 0) + 1) / allFreq.n);
+    if (lift < 1.6 && !['1d', '2d'].includes(w)) continue;
+    out.push({ w, n: k, s: Math.log(k + 1) * Math.log(lift + 1) + (['1d', '2d'].includes(w) ? 5 : 0) });
+  }
+  out.sort((a, b) => b.s - a.s);
+  // drop words that are the start of a stronger one already shown (encrypt / encryption)
+  const pick = [];
+  for (const o of out) { if (pick.some(p => p.w.startsWith(o.w) || o.w.startsWith(p.w))) continue; pick.push(o); if (pick.length >= n) break; }
+  return pick.sort((a, b) => b.n - a.n);
+}
 export function filterLeaves(B, f) {
   const kws = terms(f.keywords), outs = terms(f.exclude);
   const tset = f.topics && f.topics.length ? new Set(f.topics) : null;

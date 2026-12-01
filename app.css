@@ -380,3 +380,8 @@ body.qbopen #lib{visibility:hidden}
 .qkkw{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qkkw label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
 .qkkw input{font:500 15px var(--display);color:var(--ink);background:#0b0726;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kwchips{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}
+.kwchip{font:600 13px var(--display);color:var(--ink);background:rgba(255,255,255,.05);border:1.5px solid var(--line);border-radius:18px;padding:6px 11px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.kwchip em{font:700 10px var(--mono);color:var(--muted);font-style:normal}
+.kwchip.in{border-color:#7CF29A;color:#7CF29A;background:rgba(124,242,154,.1)}
+.kwchip.out{border-color:#ff8a84;color:#ff8a84;background:rgba(255,138,132,.1);text-decoration:line-through}
