@@ -318,14 +318,14 @@ export async function quick(o, t) {
     w.querySelectorAll('[data-ty]').forEach(b => b.onclick = () => { o.type = b.dataset.ty; draw(); });
     w.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.n = +b.dataset.n; draw(); });
     w.querySelector('#qkMs').onchange = e => { o.ms = e.target.checked; };
-    const cnt = () => { const n = sub.length ? qb.filterLeaves(B, { lv: base, topics: sub, type: o.type || 'practice', keywords: o.kw, exclude: o.ex, kwAll: true }).length : 0; w.querySelector('#qkCnt').textContent = (o.kw || o.ex) ? `${n} question${n === 1 ? '' : 's'} match these words` : ''; };
+    const cnt = () => { const n = sub.length ? qb.filterLeaves(B, { lv: base, topics: sub, type: o.type || 'practice', keywords: o.kw, exclude: o.ex, kwAll: true, secondary: !!(o.kw || '').trim() }).length : 0; w.querySelector('#qkCnt').textContent = (o.kw || o.ex) ? `${n} question${n === 1 ? '' : 's'} match these words` : ''; };
     w.querySelector('#qkKw').oninput = e => { o.kw = e.target.value; cnt(); };
     w.querySelector('#qkEx').oninput = e => { o.ex = e.target.value; cnt(); };
     cnt();
     w.querySelector('#qkNo').onclick = () => w.remove();
     w.querySelector('#qkGo').onclick = async () => {
       const type = o.type || 'practice';
-      const f = { lv: base, batch: t.level, type, topics: sub, papers: [], keywords: o.kw || '', exclude: o.ex || '', kwAll: true, years: [], series: [], count: o.n || 5, secondary: false, title: `${type === 'test' ? 'Test' : 'Practice'} · ${t.name}` };
+      const f = { lv: base, batch: t.level, type, topics: sub, papers: [], keywords: o.kw || '', exclude: o.ex || '', kwAll: true, years: [], series: [], count: o.n || 5, secondary: !!(o.kw || '').trim(), title: `${type === 'test' ? 'Test' : 'Practice'} · ${t.name}` };
       w.querySelector('#qkGo').disabled = true;
       await run(w.querySelector('#qkOut'), f, false, async r => {
         w.remove();
