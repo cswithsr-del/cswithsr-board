@@ -4,6 +4,7 @@
 import * as store from './store.js';
 import { LEVELS } from './syllabus.js';
 import { lib as jspdf } from './export.js';
+import * as drive from './drive.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SES = { m: 'Feb/March', s: 'May/June', w: 'Oct/Nov' };
@@ -62,6 +63,39 @@ export async function importFiles(files, progress) {
   }
   store.persist();
   return { ok, skip };
+}
+
+// find the papers anywhere in the teacher's Google Drive and copy the missing ones into the app
+export async function importFromDrive(progress) {
+  const idx = await index(), want = new Set();
+  for (const [c, P] of Object.entries(idx)) { want.add(c); if (P.ms) want.add(P.ms); }
+  const have = await papersHave(), missing = new Set([...want].filter(c => !have.has(c)));
+  if (!missing.size) return { ok: 0, found: 0, missing: 0 };
+  if (!drive.connected()) { const e = new Error('Google Drive is not connected in this app yet (Drive uploads, then Connect Drive).'); e.auth = true; throw e; }
+  progress && progress('Looking for the papers in your Google Drive…');
+  const found = new Map(); let page = '';
+  const q = "(name contains '0478_' or name contains '2210_' or name contains '9618_') and trashed=false and (mimeType='application/pdf' or name contains '.pdf')";
+  do {
+    const r = await drive.api('https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=nextPageToken,files(id,name,size)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + page : ''));
+    if (!r.ok) throw new Error('Google Drive search failed (' + r.status + ')');
+    const j = await r.json(); page = j.nextPageToken || '';
+    for (const f of j.files || []) {
+      const m = f.name.match(CODE_RX); if (!m) continue;
+      const code = `${m[1] === '2210' ? '0478' : m[1]}_${m[2].toLowerCase()}_${m[3].toLowerCase()}_${m[4]}`;
+      if (missing.has(code) && !found.has(code)) found.set(code, f);
+    }
+  } while (page);
+  let ok = 0, i = 0;
+  for (const [code, f] of found) {
+    progress && progress(`Copying papers from Google Drive… ${++i} of ${found.size}`);
+    const r = await drive.api(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
+    if (!r.ok) continue;
+    const buf = await r.arrayBuffer();
+    if (new Uint8Array(buf.slice(0, 5)).join() !== '37,80,68,70,45') continue; // not a PDF
+    await store.put('blobs', 'qbp:' + code, buf); await store.put('kv', 'qbh:' + code, { size: buf.byteLength, name: f.name, at: Date.now(), drive: f.id }); ok++;
+  }
+  store.persist();
+  return { ok, found: found.size, missing: missing.size - ok };
 }
 
 /* ---------------- pdf.js pages ---------------- */

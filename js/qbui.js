@@ -18,8 +18,19 @@ export async function open(o) {
   if (o.level) state.batch = o.level;
   if (!root) { root = document.createElement('section'); root.id = 'qb'; root.setAttribute('aria-label', 'Past paper questions'); document.body.appendChild(root); }
   root.hidden = false; document.body.classList.add('qbopen');
+  autoDrive();
   try { await qb.index(); } catch (e) { root.innerHTML = `<div class="libwrap"><p class="empty">The question index could not be loaded. Connect to the internet once so the app can save it, then it works offline.</p><button class="ghost" id="qbX">Close</button></div>`; root.querySelector('#qbX').onclick = close; return; }
   render();
+}
+// first time on a device: copy the papers from Google Drive without being asked
+let autoTried = false;
+async function autoDrive() {
+  if (autoTried || !navigator.onLine) return; autoTried = true;
+  try {
+    const r = await qb.importFromDrive(t => { const b = document.getElementById('qbDriveMsg') || Object.assign(document.createElement('div'), { id: 'qbDriveMsg', className: 'qbdrive' }); b.textContent = t; if (!b.isConnected) document.body.appendChild(b); });
+    if (r.ok) { ctx.toast(`${r.ok} past papers copied from your Google Drive`); if (root && !root.hidden) render(); }
+  } catch (e) { console.warn('drive papers', e); }
+  const b = document.getElementById('qbDriveMsg'); if (b) b.remove();
 }
 export function close() { if (root) root.hidden = true; document.body.classList.remove('qbopen'); }
 
@@ -58,7 +69,7 @@ async function renderGen(body) {
           <select id="qbBatch">${batchesOf(state.base).map(l => `<option value="${l.id}" ${l.id === state.batch ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <div class="seg">${[['practice', 'Practice sheet'], ['test', 'Test']].map(([k, t]) => `<button data-ty="${k}" class="${state.type === k ? 'primary' : 'ghost'}">${t}</button>`).join('')}</div>
         <p class="help" id="qbTyHelp">${state.type === 'test' ? 'Tests show no sources and use only questions whose tags have been checked.' : 'Every question shows its paper, series and question number underneath.'}</p>
-        ${missing ? `<p class="warnline">${missing} of ${needPapers.size} ${L0.name} papers are not on this device yet. <button class="mini" id="qbGoPapers">Add papers</button></p>` : ''}
+        ${missing ? `<p class="warnline">${missing} of ${needPapers.size} ${L0.name} papers are not on this device yet. <button class="mini" id="qbGoPapers">Get them</button></p>` : ''}
       </div>
       <div class="qbcard">
         <h3>What to include</h3>
@@ -147,6 +158,7 @@ export async function run(out, f, reuse, after) {
   try {
     const r = await qb.generate(f, reuse, (i, n) => { bar.style.width = Math.round(100 * i / n) + '%'; msg.textContent = `Building the sheet… ${i} of ${n}`; });
     if (r.empty) { out.innerHTML = `<p class="warnline">No ${f.type === 'test' ? 'checked ' : ''}questions match these choices.${f.type === 'test' ? ' Tests use only questions whose tags were checked: use “Check tags”, or make a practice sheet.' : ''}</p>`; return null; }
+    if (r.lack && !f._driveTried) { msg.textContent = 'Copying the papers needed from Google Drive…'; try { const d = await qb.importFromDrive(t => msg.textContent = t); if (d.ok) return run(out, { ...f, _driveTried: true }, reuse, after); } catch (e) {} }
     if (r.lack) { out.innerHTML = `<p class="warnline">${r.lack.length} paper${r.lack.length > 1 ? 's are' : ' is'} needed but not on this device: ${r.lack.slice(0, 6).map(esc).join(', ')}${r.lack.length > 6 ? '…' : ''}</p><button class="ghost" id="qbAdd">Add papers</button>`; out.querySelector('#qbAdd').onclick = () => { tab = 'papers'; if (root && !root.hidden) render(); else ctx.openPapers && ctx.openPapers(); }; return null; }
     if (r.needReuse) {
       out.innerHTML = `<p class="warnline">Only <b>${r.available}</b> unused question${r.available === 1 ? '' : 's'} left for this choice (you asked for ${f.count}). ${r.usedMatch} were used before for this class.</p>
@@ -254,9 +266,9 @@ async function renderPapers(body) {
   const idx = await qb.index(), have = await qb.papersHave();
   const need = {}; for (const [c, P] of Object.entries(idx)) { (need[P.lv] = need[P.lv] || new Set()).add(c); if (P.ms) need[P.lv].add(P.ms); }
   body.innerHTML = `<div class="qbcard"><h3>Papers on this device</h3>
-    <p class="help">Add the question papers and mark schemes once. They are kept in the app and work offline. Choose the PDF files, or a whole folder such as <b>ol_past_papers</b> or <b>a_level_papers</b>. File names like <b>0478_s24_qp_11.pdf</b> are recognised.</p>
+    <p class="help">The papers are copied once from your Google Drive (the <b>ol_past_papers</b> and <b>a_level_papers</b> folders, anywhere in your Drive) and kept in the app, so sheets work offline. You can also choose PDF files from this device. File names like <b>0478_s24_qp_11.pdf</b> are recognised.</p>
     ${BASES.map(([k, t]) => { const n = need[k] ? need[k].size : 0, h = need[k] ? [...need[k]].filter(c => have.has(c)).length : 0; return `<div class="pstat"><b>${t}</b><span>${h} of ${n}</span><div class="prog"><b style="width:${n ? Math.round(100 * h / n) : 0}%"></b></div></div>`; }).join('')}
-    <div class="row"><button class="primary" id="pFiles">Choose PDF files</button><button class="ghost" id="pDir">Choose a folder</button></div>
+    <div class="row"><button class="primary" id="pDrive">Get papers from Google Drive</button><button class="ghost" id="pFiles">Choose PDF files</button><button class="ghost" id="pDir">Choose a folder</button></div>
     <p class="help" id="pMsg"></p>
     <details><summary class="help">Missing papers</summary><p class="help mono">${BASES.flatMap(([k]) => need[k] ? [...need[k]].filter(c => !have.has(c)) : []).sort().join(' · ') || 'None'}</p></details>
     <input type="file" id="pIn" accept="application/pdf" multiple hidden><input type="file" id="pInD" webkitdirectory multiple hidden></div>`;
@@ -265,6 +277,12 @@ async function renderPapers(body) {
     msg.textContent = 'Adding…';
     const r = await qb.importFiles(files, (i, n) => msg.textContent = `Adding ${i + 1} of ${n}…`);
     ctx.toast(`${r.ok} papers added${r.skip ? `, ${r.skip} files skipped` : ''}`); renderPapers(body);
+  };
+  q('#pDrive').onclick = async () => {
+    const b = q('#pDrive'); b.disabled = true;
+    try { const r = await qb.importFromDrive(t => msg.textContent = t); ctx.toast(r.found ? `${r.ok} papers copied from Google Drive` : 'No missing papers were found in your Google Drive'); }
+    catch (e) { msg.textContent = e.message; b.disabled = false; return; }
+    renderPapers(body);
   };
   q('#pFiles').onclick = () => q('#pIn').click(); q('#pDir').onclick = () => q('#pInD').click();
   q('#pIn').onchange = e => go(e.target.files); q('#pInD').onchange = e => go(e.target.files);
