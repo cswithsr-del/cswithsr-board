@@ -156,13 +156,11 @@ async function crop(code, reg, x0, x1, masks, labels) {
 function histKey(batch, type) { return `qb:used:${batch}:${type}`; }
 export async function history(batch, type) { return (await store.get('kv', histKey(batch, type))) || {}; }
 export async function resetHistory(batch, type) { await store.del('kv', histKey(batch, type)); }
-function wordsMatch(L, kws, all) {
-  if (!kws.length) return true; const w = ' ' + L.w + ' ';
-  const hit = k => k.split(/\s+/).every(p => w.includes(' ' + p));
-  return all ? kws.every(hit) : kws.some(hit);
-}
+const terms = t => (t || '').toLowerCase().split(/[,;]+/).map(s => s.trim().replace(/[’']/g, '').replace(/[^a-z0-9\- ]/g, '')).filter(Boolean);
+function hitWord(L, k) { const w = ' ' + L.w + ' '; return k.split(/\s+/).every(p => w.includes(' ' + p)); }
+function wordsMatch(L, kws, all) { if (!kws.length) return true; return all ? kws.every(k => hitWord(L, k)) : kws.some(k => hitWord(L, k)); }
 export function filterLeaves(B, f) {
-  const kws = (f.keywords || '').toLowerCase().split(/[,;]+/).map(s => s.trim().replace(/[’']/g, '')).filter(Boolean);
+  const kws = terms(f.keywords), outs = terms(f.exclude);
   const tset = f.topics && f.topics.length ? new Set(f.topics) : null;
   return B.leaves.filter(L => {
     if (L.off || L.lv !== f.lv) return false;
@@ -171,7 +169,8 @@ export function filterLeaves(B, f) {
     if (f.years && f.years.length && !f.years.includes(L.yr)) return false;
     if (f.series && f.series.length && !f.series.includes(L.ser)) return false;
     if (f.type === 'test' && !L.v) return false;
-    if (!wordsMatch(L, kws.map(k => k.replace(/[^a-z0-9\- ]/g, '')), f.kwAll)) return false;
+    if (!wordsMatch(L, kws, f.kwAll)) return false;
+    if (outs.some(k => hitWord(L, k))) return false;
     return true;
   });
 }

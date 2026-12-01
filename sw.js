@@ -1,5 +1,5 @@
 // Offline cache: every file of the app is stored on the tablet. Bump VERSION when the app changes.
-const VERSION = 'cswithsr-board-v54';
+const VERSION = 'cswithsr-board-v55';
 const FILES = [
   './',
   "app.css",

@@ -28,7 +28,15 @@ def score(lv, names, txt):
     return out
 
 STOP = set('the and for are that this with from have has been which will when what each your their there these those into than then them they its can may must use used using one two three four five six seven eight nine ten given show shown state give explain describe identify complete write following below above table data part question answer marks mark per box tick should would could also only other between how why who where any all not but was were being more most such some working space'.split())
-def words(t): return sorted({w for w in re.findall(r'[a-z][a-z0-9\-]{2,}', t.lower()) if w not in STOP})
+RX2D = re.compile(r'two-dimension|\b2-?d\b|array\s*\[[^\]]*,[^\]]*\]|\b[a-z]\w*\[\s*[\w+\-]+\s*,\s*[\w+\-]+\s*\]', re.I)
+RX1D = re.compile(r'one-dimension|\b1-?d\b|array\s*\[[^\],]*\]', re.I)
+def words(t):
+    out = {w for w in re.findall(r'[a-z0-9][a-z0-9\-]{1,}', t.lower()) if w not in STOP and re.search(r'[a-z]', w) and len(w) > 2 or w in ('1d', '2d')}
+    # array shape markers so a search can ask for "1d" and leave out "2d"
+    d2 = bool(RX2D.search(t)); arr = bool(re.search(r'\barrays?\b', t, re.I))
+    if d2: out |= {'2d', 'two-dimensional'}
+    if RX1D.search(t) or (arr and not d2): out |= {'1d', 'one-dimensional'}
+    return sorted(out)
 GENERIC = set('state describe explain identify complete computer system data program different following reason reasons'.split())
 CTX = re.compile(r'\b(this|these|the (table|algorithm|program|pseudocode|flowchart|diagram|circuit|student|company|system|code|file|database|robot|image|teacher|school|shop|website|network|data|statement|expression|function|procedure|module|array|text)|shown|above|below|given)\b', re.I)
 def needs_stem(stem_node, leaf_text):

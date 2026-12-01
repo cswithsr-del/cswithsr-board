@@ -377,3 +377,6 @@ body.libopen #app,body.libopen #cam,body.libopen #show{visibility:hidden}
 .mono{font-family:var(--mono);font-size:11px!important;word-break:break-all}
 body.qbopen #lib{visibility:hidden}
 .qbdrive{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);z-index:40;background:#160f3d;border:1px solid var(--cy);color:var(--ink);font:600 13px var(--display);padding:10px 16px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.qkkw{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qkkw label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.qkkw input{font:500 15px var(--display);color:var(--ink);background:#0b0726;border:1px solid var(--line);border-radius:10px;padding:10px 12px}

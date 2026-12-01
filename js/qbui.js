@@ -81,6 +81,8 @@ async function renderGen(body) {
     <div class="qbcol">
       <div class="qbcard">
         <label class="qbl">Keywords (optional, separate with commas)<input id="qbKw" placeholder="e.g. two's complement, overflow" value="${esc(state.keywords)}"></label>
+        <label class="qbl">Leave out questions with (optional)<input id="qbEx" placeholder="e.g. 2d, file" value="${esc(state.exclude || '')}"></label>
+        <p class="help">Tip: <b>1d</b> finds one-dimensional array questions, <b>2d</b> two-dimensional ones. Keywords <b>1d</b> with leave out <b>2d</b> gives only 1D arrays.</p>
         <div class="seg sm">${[[true, 'Match all'], [false, 'Match any']].map(([k, t]) => `<button data-kw="${k}" class="${state.kwAll === k ? 'primary' : 'ghost'}">${t}</button>`).join('')}</div>
         <div class="qbl">Years</div><div class="chipsel" id="qbYears">${years.map(y => `<button data-y="${y}" class="${state.years.has(y) ? 'on' : ''}">${y}</button>`).join('')}</div>
         <div class="qbl">Series</div><div class="chipsel" id="qbSer">${[['m', 'Feb/March'], ['s', 'May/June'], ['w', 'Oct/Nov']].map(([k, t]) => `<button data-s="${k}" class="${state.series.has(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -130,6 +132,7 @@ async function renderGen(body) {
   q('#qbBatch').onchange = e => { state.batch = e.target.value; stat(); };
   q('#qbSec').onchange = e => { state.secondary = e.target.checked; stat(); };
   q('#qbKw').oninput = e => { state.keywords = e.target.value; stat(); };
+  q('#qbEx').oninput = e => { state.exclude = e.target.value; stat(); };
   q('#qbCount').oninput = e => { state.count = Math.max(1, Math.min(80, +e.target.value || 1)); stat(); };
   q('#qbTitle').oninput = e => { state.title = e.target.value; };
   q('#qbYears').onclick = e => { const y = +e.target.dataset.y; if (!y) return; state.years.has(y) ? state.years.delete(y) : state.years.add(y); e.target.classList.toggle('on'); stat(); };
@@ -149,7 +152,7 @@ async function renderGen(body) {
   q('#qbGo').onclick = () => run(q('#qbOut'), filters(), false);
 }
 function filters() {
-  return { lv: state.base, batch: state.batch, type: state.type, topics: [...state.topics], papers: [], keywords: state.keywords, kwAll: state.kwAll, years: [...state.years], series: [...state.series], count: state.count, secondary: state.secondary, title: state.title.trim() };
+  return { lv: state.base, batch: state.batch, type: state.type, topics: [...state.topics], papers: [], keywords: state.keywords, exclude: state.exclude || '', kwAll: state.kwAll, years: [...state.years], series: [...state.series], count: state.count, secondary: state.secondary, title: state.title.trim() };
 }
 // make the sheet and show what to do with it
 export async function run(out, f, reuse, after) {
@@ -305,6 +308,9 @@ export async function quick(o, t) {
       ${!T.find(x => x.name === t.orig) ? `<label>Which syllabus sub-topics does this lesson cover?<div class="qbtree">${chTopics.map(x => `<label class="tog"><input type="checkbox" data-tp="${esc(x.name)}" ${sub.includes(x.name) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</div></label>` : ''}
       <div class="row">${[['practice', 'Practice sheet'], ['test', 'Test']].map(([k, n]) => `<button data-ty="${k}" class="${(o.type || 'practice') === k ? 'primary' : ''}">${n}</button>`).join('')}</div>
       <div class="row">${[3, 5, 8, 10, 15].map(n => `<button data-n="${n}" class="${(o.n || 5) === n ? 'primary' : ''}">${n}</button>`).join('')}<span class="help">questions</span></div>
+      <div class="qkkw"><label>Keywords (optional)<input id="qkKw" placeholder="e.g. 1d, bubble sort" value="${esc(o.kw || '')}"></label>
+      <label>Leave out (optional)<input id="qkEx" placeholder="e.g. 2d" value="${esc(o.ex || '')}"></label></div>
+      <p class="help" id="qkCnt"></p>
       <label class="tog"><input type="checkbox" id="qkMs" ${o.ms ? 'checked' : ''}> Also add the mark scheme after the questions</label>
       <div class="row"><button class="primary" id="qkGo" ${sub.length ? '' : 'disabled'}>Make and add to this board</button><button id="qkNo">Cancel</button></div>
       <div id="qkOut"></div></div>`;
@@ -312,10 +318,14 @@ export async function quick(o, t) {
     w.querySelectorAll('[data-ty]').forEach(b => b.onclick = () => { o.type = b.dataset.ty; draw(); });
     w.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.n = +b.dataset.n; draw(); });
     w.querySelector('#qkMs').onchange = e => { o.ms = e.target.checked; };
+    const cnt = () => { const n = sub.length ? qb.filterLeaves(B, { lv: base, topics: sub, type: o.type || 'practice', keywords: o.kw, exclude: o.ex, kwAll: true }).length : 0; w.querySelector('#qkCnt').textContent = (o.kw || o.ex) ? `${n} question${n === 1 ? '' : 's'} match these words` : ''; };
+    w.querySelector('#qkKw').oninput = e => { o.kw = e.target.value; cnt(); };
+    w.querySelector('#qkEx').oninput = e => { o.ex = e.target.value; cnt(); };
+    cnt();
     w.querySelector('#qkNo').onclick = () => w.remove();
     w.querySelector('#qkGo').onclick = async () => {
       const type = o.type || 'practice';
-      const f = { lv: base, batch: t.level, type, topics: sub, papers: [], keywords: '', kwAll: true, years: [], series: [], count: o.n || 5, secondary: false, title: `${type === 'test' ? 'Test' : 'Practice'} · ${t.name}` };
+      const f = { lv: base, batch: t.level, type, topics: sub, papers: [], keywords: o.kw || '', exclude: o.ex || '', kwAll: true, years: [], series: [], count: o.n || 5, secondary: false, title: `${type === 'test' ? 'Test' : 'Practice'} · ${t.name}` };
       w.querySelector('#qkGo').disabled = true;
       await run(w.querySelector('#qkOut'), f, false, async r => {
         w.remove();
