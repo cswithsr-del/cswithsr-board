@@ -463,6 +463,8 @@ const IC = {
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   qb: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M10 11a2.2 2.2 0 114 1.2c-.8.5-1.5 1-1.5 2"/><path d="M12.5 17.2v.3"/>',
+  snip: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
+  paste: '<rect x="7" y="3" width="10" height="4" rx="1"/><path d="M7 5H5v16h14V5h-2"/><path d="M9 13h6M9 17h4"/>',
   hide: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.6 9.6 0 0112 6c6 0 10 6 10 6a16 16 0 01-3.3 3.8M6.6 7.6C3.9 9.4 2 12 2 12s4 6 10 6a9 9 0 004.5-1.2"/>'
 };
 const svg = k => '<svg viewBox="0 0 24 24">' + IC[k] + '</svg>';
@@ -497,6 +499,8 @@ hr(R);
 const addBtn = btn(R, svg('page'), 'Pages', () => openPop(addBtn));
 btn(R, svg('grid'), 'Page overview', openOverview);
 btn(R, svg('pdf'), 'Insert a PDF or picture', () => $('#file').click());
+const snipB = btn(R, svg('snip'), 'Snip part of the board to paste on any page', () => startSnip());
+const pasteB = btn(R, svg('paste'), 'Paste on this page', () => doPaste()); pasteB.hidden = true;
 const qbB = btn(R, svg('qb'), 'Past paper questions for this subtopic', () => quickQuestions()); qbB.hidden = true;
 const splitB = btn(R, svg('split'), 'Second window side by side', () => toggleSplit());
 hr(R);
@@ -528,6 +532,33 @@ async function insertFile(f) {
   q('#pdPages').onclick = () => { w.remove(); target.importPdf(f); };
   q('#pdPic').onclick = async () => { const pn = n > 1 ? +q('#pdN').value || 1 : 1; w.remove(); toast('Placing the page…'); target.insertImage(await target.pdfPageImage(f, pn)); };
 }
+/* ---------- copy, paste and snips ---------- */
+function clipChanged() { pasteB.hidden = !board.hasClip(); pasteB.classList.add('pulse'); setTimeout(() => pasteB.classList.remove('pulse'), 1600); }
+function doPaste() { if (!A.paste()) toast('Nothing copied yet. Select something and tap Copy, or use Snip.'); }
+function startSnip() {
+  A.clearSel && A.clearSel();
+  const ov = document.createElement('div'); ov.className = 'snipov';
+  ov.innerHTML = '<div class="sniphint">Drag over the part you want · <button type="button">Cancel</button></div><div class="sniprect" hidden></div>';
+  document.body.appendChild(ov);
+  const rect = ov.querySelector('.sniprect'); let st = null;
+  ov.querySelector('button').onclick = e => { e.stopPropagation(); ov.remove(); };
+  ov.addEventListener('pointerdown', e => { if (e.target.closest('.sniphint')) return; e.preventDefault(); ov.setPointerCapture(e.pointerId); st = { x: e.clientX, y: e.clientY }; rect.hidden = false; draw(e); });
+  const box = e => ({ left: Math.min(st.x, e.clientX), top: Math.min(st.y, e.clientY), right: Math.max(st.x, e.clientX), bottom: Math.max(st.y, e.clientY) });
+  const draw = e => { const b = box(e); Object.assign(rect.style, { left: b.left + 'px', top: b.top + 'px', width: b.right - b.left + 'px', height: b.bottom - b.top + 'px' }); };
+  ov.addEventListener('pointermove', e => { if (st) draw(e); });
+  ov.addEventListener('pointerup', async e => {
+    if (!st) return; const b = box(e); ov.remove(); st = null;
+    if (b.right - b.left < 12 || b.bottom - b.top < 12) return toast('Drag a bigger box to snip.');
+    // which window was snipped
+    const r2 = B2 && !$('#pane2').hidden ? $('#board2').getBoundingClientRect() : null;
+    const inst = r2 && b.left >= r2.left && b.right <= r2.right && b.top >= r2.top && b.bottom <= r2.bottom ? B2 : board;
+    const blob = await inst.snip(b);
+    if (!blob) return toast('Nothing to snip there.');
+    let sys = false; try { if (navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); sys = true; } } catch (_) {}
+    toast('Snip copied. Go to any page and tap Paste' + (sys ? ' (it can also be pasted into other apps).' : '.'));
+  });
+}
+
 /* ---------- past paper questions ---------- */
 // add a PDF as pages after the last page of the board in front
 async function addPdfPages(file) {
@@ -650,9 +681,11 @@ async function openOverview() {
 }
 /* selection toolbar */
 const selBar = document.createElement('div'); selBar.className = 'selbar'; selBar.hidden = true;
-selBar.innerHTML = '<span id="selN"></span><button id="selCrop" hidden>✂ Crop</button><button id="selDup">Duplicate</button><button id="selDel" class="danger">Delete</button><button id="selDone">Done</button>';
+selBar.innerHTML = '<span id="selN"></span><button id="selCrop" hidden>✂ Crop</button><button id="selCopy">Copy</button><button id="selCut">Cut</button><button id="selDup">Duplicate</button><button id="selDel" class="danger">Delete</button><button id="selDone">Done</button>';
 document.body.appendChild(selBar);
 selBar.querySelector('#selDup').onclick = () => selOwner.selDuplicate();
+selBar.querySelector('#selCopy').onclick = () => { selOwner.selCopy(false); selOwner.clearSel(); toast('Copied. Go to any page (or the other window) and tap Paste.'); };
+selBar.querySelector('#selCut').onclick = () => { selOwner.selCopy(true); toast('Cut. Go to any page (or the other window) and tap Paste.'); };
 selBar.querySelector('#selCrop').onclick = () => openCrop(selOwner);
 selBar.querySelector('#selDel').onclick = () => selOwner.selDelete();
 selBar.querySelector('#selDone').onclick = () => selOwner.clearSel();
@@ -867,13 +900,15 @@ document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); e.shiftKey ? A.doRedo() : A.doUndo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); A.doRedo(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'x') && A.hasSel()) { e.preventDefault(); A.selCopy(e.key === 'x'); if (e.key === 'c') A.clearSel(); toast(e.key === 'x' ? 'Cut' : 'Copied'); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'v' && board.hasClip()) { e.preventDefault(); A.paste(); }
 });
 
 /* ---------- start ---------- */
 (async () => {
   Object.assign(cfg, (await store.get('kv', 'cfg').catch(() => null)) || {});
   Object.assign(board.tool, (await store.get('kv', 'tool').catch(() => null)) || {}); await loadNames();
-  board.init({ thumbErase: () => cfg.thumbErase !== false, toolChanged: paint, el: $('#board'), canvas: $('#ink'), toast, style: () => ({ bg: cfg.pageBg, pat: cfg.pagePat }), selection: onSelection, penInfo: t => { const el = document.getElementById('penInfo'); if (el) el.textContent = t; }, pullHint: pullHint, finger: () => cfg.finger, closePop,
+  board.init({ clipChanged, thumbErase: () => cfg.thumbErase !== false, toolChanged: paint, el: $('#board'), canvas: $('#ink'), toast, style: () => ({ bg: cfg.pageBg, pat: cfg.pagePat }), selection: onSelection, penInfo: t => { const el = document.getElementById('penInfo'); if (el) el.textContent = t; }, pullHint: pullHint, finger: () => cfg.finger, closePop,
     hint: v => { $('#hint').style.opacity = v ? 1 : 0; }, page: (c, n) => { $('#pg').textContent = c + ' / ' + n; } });
   bg.init($('#bg'), () => $('#lib').hidden ? $('#win').getBoundingClientRect() : null);
   await cam.init({ el: $('#cam'), toast });
@@ -1106,7 +1141,7 @@ async function openSplit() {
   if (!topic) return;
   if (!B2) {
     B2 = await import('./board.js?pane=2');
-    B2.init({ thumbErase: () => cfg.thumbErase !== false, el: $('#board2'), canvas: $('#ink2'), toast, style: () => ({ bg: cfg.pageBg, pat: cfg.pagePat }), selection: r => onSelection(r, B2), finger: () => cfg.finger, closePop,
+    B2.init({ clipChanged, thumbErase: () => cfg.thumbErase !== false, el: $('#board2'), canvas: $('#ink2'), toast, style: () => ({ bg: cfg.pageBg, pat: cfg.pagePat }), selection: r => onSelection(r, B2), finger: () => cfg.finger, closePop,
       hint: () => {}, page: (c, n) => { $('#p2pg').textContent = c + ' / ' + n; }, penInfo: () => {}, pullHint: () => {}, toolChanged: () => { Object.assign(board.tool, B2.tool); paint(); } });
     Object.assign(B2.tool, board.tool);
   }

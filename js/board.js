@@ -783,3 +783,61 @@ export async function pdfPageImage(file, n) {
   return new Promise(ok => c.toBlob(bl => ok(new File([bl], 'page.png', { type: 'image/png' })), 'image/png'));
 }
 export async function pdfPages(file) { const doc = await openPdf(await file.arrayBuffer()); return doc.numPages; }
+
+/* ---- copy, cut, paste (shared by both windows and across topics) and screen snips ---- */
+const CLIP = window.__boardClip || (window.__boardClip = { v: null, n: 0 });
+export const hasClip = () => !!CLIP.v;
+export function selCopy(cut) {
+  if (!sel) return false; const [a, b, c, d] = sel.bb;
+  CLIP.v = {
+    w: c - a, h: d - b,
+    strokes: sel.items.map(st => ({ t: st.t, c: st.c, w: st.w, sh: st.sh, gid: st.gid, p: st.p.map((v, i) => i % 3 === 0 ? +(v - a).toFixed(2) : i % 3 === 1 ? +(v - b).toFixed(2) : v) })),
+    imgs: (sel.imgs || []).map(o => ({ key: o.key, c: o.c, x: o.x - a, y: o.y - b, w: o.w, h: o.h })),
+  };
+  CLIP.n++;
+  if (cut) selDelete();
+  opts.clipChanged && opts.clipChanged();
+  return true;
+}
+// put the copied things in the middle of what is on screen, on whatever page is there
+export function paste() {
+  const C = CLIP.v; if (!C || !pages.length) return false;
+  const s = sc(), cx = view.sx + view.W / s / 2; let cy = view.sy + view.H / s / 2;
+  let pg = pageAt(cy); if (pg < 0) pg = Math.max(0, Math.min(pages.length - 1, curPage)); const page = pages[pg];
+  let k = 1; if (C.w > DOCW * .95) k = DOCW * .95 / C.w; if (C.h * k > page.h * .95) k = page.h * .95 / C.h;
+  const w = C.w * k, h = C.h * k;
+  const x0 = Math.max(0, Math.min(DOCW - w, cx - w / 2)), y0 = Math.max(0, Math.min(page.h - h, cy - tops[pg] - h / 2));
+  const gmap = {}; let copies, ic;
+  snapUndo(page, () => {
+    copies = C.strokes.map(st => { const n = { t: st.t, c: st.c, w: st.w * k, sh: st.sh, dt: dayStr(), p: st.p.map((v, i) => i % 3 === 0 ? +(x0 + v * k).toFixed(2) : i % 3 === 1 ? +(y0 + v * k).toFixed(2) : v) }; if (st.gid) n.gid = gmap[st.gid] || (gmap[st.gid] = pid()); build(n); return n; });
+    ic = C.imgs.map(o => ({ id: pid(), key: o.key, dt: dayStr(), x: x0 + o.x * k, y: y0 + o.y * k, w: o.w * k, h: o.h * k, ...(o.c ? { c: o.c } : {}) }));
+    page.s.push(...copies); page.im = [...(page.im || []), ...ic];
+  });
+  tool.t = 'lasso'; opts.toolChanged && opts.toolChanged();
+  sel = { page, items: copies, imgs: ic }; selBB(); setSel(sel);
+  return true;
+}
+// a rectangle of the screen (client pixels) as a sharp picture: drawn again from the pages, not grabbed from the screen
+export async function snip(r) {
+  const b = cv.getBoundingClientRect(), s = sc();
+  const X0 = (Math.max(r.left, b.left) - b.left) / s + view.sx, X1 = (Math.min(r.right, b.right) - b.left) / s + view.sx;
+  const Y0 = (Math.max(r.top, b.top) - b.top) / s + view.sy, Y1 = (Math.min(r.bottom, b.bottom) - b.top) / s + view.sy;
+  if (X1 - X0 < 4 || Y1 - Y0 < 4) return null;
+  const W = Math.min(3200, Math.max(1400, 1400 * DOCW / (X1 - X0))), k = W / DOCW;
+  const parts = [];
+  for (let i = 0; i < pages.length; i++) {
+    const t = tops[i], a = Math.max(Y0, t), z = Math.min(Y1, t + pages[i].h); if (z - a < 1) continue;
+    parts.push(await renderPage(i, W, { y0: a - t, y1: z - t }));
+  }
+  if (!parts.length) return null;
+  const cw = Math.max(1, Math.round((Math.min(X1, DOCW) - Math.max(X0, 0)) * k)), ox = Math.round(Math.max(X0, 0) * k);
+  const out = document.createElement('canvas'); out.width = cw; out.height = parts.reduce((h, p) => h + p.height, 0);
+  const g = out.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height); let y = 0;
+  for (const p of parts) { g.drawImage(p, ox, 0, cw, p.height, 0, y, cw, p.height); y += p.height; }
+  const blob = await new Promise(ok => out.toBlob(ok, 'image/png'));
+  const key = pid() + pid(); await store.put('blobs', 'img:' + key, blob);
+  const ratio = out.height / out.width, w = Math.min(DOCW * .7, X1 - X0);
+  CLIP.v = { w, h: w * ratio, strokes: [], imgs: [{ key, x: 0, y: 0, w, h: w * ratio }] }; CLIP.n++;
+  opts.clipChanged && opts.clipChanged();
+  return blob;
+}
